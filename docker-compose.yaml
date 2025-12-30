@@ -1,0 +1,97 @@
+services:
+
+  nginx-proxy:
+    image: jwilder/nginx-proxy
+    container_name: nginx-proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - certs:/etc/nginx/certs:ro
+      - vhostd:/etc/nginx/vhost.d
+      - html:/usr/share/nginx/html
+    networks:
+      - proxy-net
+
+  letsencrypt:
+    image: jrcs/letsencrypt-nginx-proxy-companion
+    container_name: letsencrypt-companion
+    environment:
+      - NGINX_PROXY_CONTAINER=nginx-proxy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - certs:/etc/nginx/certs:rw
+      - vhostd:/etc/nginx/vhost.d
+      - html:/usr/share/nginx/html
+      - acme:/etc/acme.sh
+    depends_on:
+      - nginx-proxy
+    networks:
+      - proxy-net
+
+  graphite:
+    image: graphiteapp/graphite-statsd
+    ports:
+      - "8080:80"        # Access Graphite web on http://localhost:8080
+      - "2003-2004:2003-2004"
+      - "2023-2024:2023-2024"
+      - "8125:8125/udp"  # StatsD
+      - "8126:8126"
+    volumes:
+      - graphite_data:/opt/graphite/storage  # Persist storage
+      - graphite_conf:/opt/graphite/conf     # Persist configuration
+      - graphite_logs:/opt/graphite/webapp/log  # Persist webapp logs
+    networks:
+      - proxy-net
+
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3000:3000"      # Access Grafana on http://localhost:3000
+    environment:
+      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN}
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN}/
+      VIRTUAL_HOST: ${GRAFANA_DOMAIN}
+      LETSENCRYPT_HOST: ${GRAFANA_DOMAIN}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
+    volumes:
+      - grafana_data:/var/lib/grafana  # Mounting the volume
+    networks:
+      - proxy-net
+    depends_on:
+      - graphite
+      - nginx-proxy
+
+  dashcore-mainnet:
+    image: dashpay/dashd:latest
+    container_name: dashcore-mainnet
+    command: ["dashd", "-noprinttoconsole", "-statsenabled=1", "-statshost=graphite", "-statsport=8125", "-statsprefix=dashcore.mainnet", "-statsperiod=5"]
+    volumes:
+      - ./dashcore_data:/dash:rw  # Retain the same volume name as the original setup
+    networks:
+      - proxy-net
+
+  dashcore-testnet:
+    image: dashpay/dashd:latest
+    container_name: dashcore-testnet
+    command: ["dashd", "-noprinttoconsole", "-statsenabled=1", "-statshost=graphite", "-statsport=8125", "-statsprefix=dashcore.testnet", "-statsperiod=5", "-testnet"]
+    volumes:
+      - ./dashcore_testnet_data:/dash:rw  # Use a separate volume for testnet
+    networks:
+      - proxy-net
+
+networks:
+  proxy-net:
+
+volumes:
+  grafana_data:
+  graphite_data:
+  graphite_conf:
+  graphite_logs:
+  certs:
+  vhostd:
+  html:
+  acme:
+  dashcore_data:  # Mainnet volume
+  dashcore_testnet_data:  # Testnet volume

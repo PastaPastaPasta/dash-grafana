@@ -1,0 +1,17 @@
+# Environment variables (contains secrets)
+.env
+
+# Data directories (blockchain data, etc.)
+dashcore_data/
+dashcore_testnet_data/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+*.swp
+*.swo
+*~
+.idea/
+.vscode/

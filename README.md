@@ -17,9 +17,13 @@ Only 80/443 are published. All state lives in `./data/` (git-ignored).
 git clone https://github.com/PastaPastaPasta/dash-grafana /opt/dash-grafana
 cd /opt/dash-grafana
 cp .env.example .env   # set GRAFANA_DOMAIN and LETSENCRYPT_EMAIL
+mkdir -p data/grafana data/mainnet data/testnet
+chown 472:0 data/grafana && chown 1000:1000 data/mainnet data/testnet
 docker compose up -d
-cp host/dash-grafana-update.service host/dash-grafana-update.timer /etc/systemd/system/
-mkdir -p /etc/systemd/journald.conf.d && cp host/journald-size.conf /etc/systemd/journald.conf.d/
+systemctl link /opt/dash-grafana/host/dash-grafana-update.service /opt/dash-grafana/host/dash-grafana-update.timer
+mkdir -p /etc/systemd/journald.conf.d /etc/systemd/system/docker.service.d
+cp host/journald-size.conf /etc/systemd/journald.conf.d/
+cp host/docker-stop-timeout.conf /etc/systemd/system/docker.service.d/
 systemctl daemon-reload && systemctl restart systemd-journald
 systemctl enable --now dash-grafana-update.timer
 ```
@@ -28,5 +32,6 @@ systemctl enable --now dash-grafana-update.timer
 
 - Every service restarts on failure, and container logs are capped at 60 MB each. `dashd` logs to the console only, so there is no growing `debug.log`.
 - `dash-grafana-update.timer` runs `host/update.sh` daily: it fast-forwards this checkout, pulls images and recreates changed containers. Merging to `main` deploys within a day. `dashd` tracks the latest stable release so mandatory network upgrades are picked up; other images track a minor version.
+- Dashboards are provisioned from `grafana/dashboards/`. UI edits are kept until the matching file changes in git, so export edits back to the repo.
 - Graphite web: `ssh -L 8080:127.0.0.1:8080 <host>`, then `http://localhost:8080`.
 - Disk: whisper files are preallocated per metric; the chains grow over time. Check `df -h /` when adding metrics or resizing.

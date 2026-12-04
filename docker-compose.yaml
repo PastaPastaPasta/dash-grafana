@@ -15,7 +15,9 @@ x-dashd: &dashd
   image: dashpay/dashd:latest
   stop_grace_period: 10m
   depends_on:
-    - graphite
+    graphite:
+      condition: service_started
+      restart: true
 
 services:
   nginx-proxy:
@@ -27,7 +29,7 @@ services:
       - "443:443"
     volumes:
       - /var/run/docker.sock:/tmp/docker.sock:ro
-      - ./data/certs:/etc/nginx/certs
+      - ./data/certs:/etc/nginx/certs:ro
       - ./data/vhost.d:/etc/nginx/vhost.d
       - ./data/html:/usr/share/nginx/html
 

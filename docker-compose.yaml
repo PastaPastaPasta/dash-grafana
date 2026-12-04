@@ -1,97 +1,98 @@
-services:
+name: dash-grafana
 
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "3"
+  networks:
+    - proxy-net
+
+x-dashd: &dashd
+  <<: *defaults
+  image: dashpay/dashd:latest
+  stop_grace_period: 10m
+  depends_on:
+    graphite:
+      condition: service_started
+      restart: true
+
+services:
   nginx-proxy:
-    image: jwilder/nginx-proxy
+    <<: *defaults
+    image: nginxproxy/nginx-proxy:1.11
     container_name: nginx-proxy
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - /var/run/docker.sock:/tmp/docker.sock:ro
-      - certs:/etc/nginx/certs:ro
-      - vhostd:/etc/nginx/vhost.d
-      - html:/usr/share/nginx/html
-    networks:
-      - proxy-net
+      - ./data/certs:/etc/nginx/certs:ro
+      - ./data/vhost.d:/etc/nginx/vhost.d
+      - ./data/html:/usr/share/nginx/html
 
-  letsencrypt:
-    image: jrcs/letsencrypt-nginx-proxy-companion
-    container_name: letsencrypt-companion
+  acme-companion:
+    <<: *defaults
+    image: nginxproxy/acme-companion:2.8
+    container_name: acme-companion
     environment:
-      - NGINX_PROXY_CONTAINER=nginx-proxy
+      NGINX_PROXY_CONTAINER: nginx-proxy
+      DEFAULT_EMAIL: ${LETSENCRYPT_EMAIL}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - certs:/etc/nginx/certs:rw
-      - vhostd:/etc/nginx/vhost.d
-      - html:/usr/share/nginx/html
-      - acme:/etc/acme.sh
+      - ./data/certs:/etc/nginx/certs
+      - ./data/vhost.d:/etc/nginx/vhost.d
+      - ./data/html:/usr/share/nginx/html
+      - ./data/acme:/etc/acme.sh
     depends_on:
       - nginx-proxy
-    networks:
-      - proxy-net
 
   graphite:
-    image: graphiteapp/graphite-statsd
+    <<: *defaults
+    image: graphiteapp/graphite-statsd:1.1.10-5
+    container_name: graphite
     ports:
-      - "8080:80"        # Access Graphite web on http://localhost:8080
-      - "2003-2004:2003-2004"
-      - "2023-2024:2023-2024"
-      - "8125:8125/udp"  # StatsD
-      - "8126:8126"
+      - "127.0.0.1:8080:80"
     volumes:
-      - graphite_data:/opt/graphite/storage  # Persist storage
-      - graphite_conf:/opt/graphite/conf     # Persist configuration
-      - graphite_logs:/opt/graphite/webapp/log  # Persist webapp logs
-    networks:
-      - proxy-net
+      - ./data/graphite/storage:/opt/graphite/storage
+      - ./data/graphite/conf:/opt/graphite/conf
+      - ./data/graphite/log:/opt/graphite/webapp/log
 
   grafana:
-    image: grafana/grafana
-    ports:
-      - "3000:3000"      # Access Grafana on http://localhost:3000
+    <<: *defaults
+    image: grafana/grafana:13.2
+    container_name: grafana
     environment:
       GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN}
       GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN}/
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       VIRTUAL_HOST: ${GRAFANA_DOMAIN}
+      VIRTUAL_PORT: "3000"
       LETSENCRYPT_HOST: ${GRAFANA_DOMAIN}
-      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
     volumes:
-      - grafana_data:/var/lib/grafana  # Mounting the volume
-    networks:
-      - proxy-net
+      - ./data/grafana:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana-dashboards:ro
     depends_on:
       - graphite
-      - nginx-proxy
 
   dashcore-mainnet:
-    image: dashpay/dashd:latest
+    <<: *dashd
     container_name: dashcore-mainnet
-    command: ["dashd", "-noprinttoconsole", "-statsenabled=1", "-statshost=graphite", "-statsport=8125", "-statsprefix=dashcore.mainnet", "-statsperiod=5"]
+    command: ["dashd", "-printtoconsole", "-nodebuglogfile", "-statshost=graphite", "-statsport=8125", "-statsprefix=dashcore.mainnet", "-statsperiod=5"]
     volumes:
-      - ./dashcore_data:/dash:rw  # Retain the same volume name as the original setup
-    networks:
-      - proxy-net
+      - ./data/mainnet:/home/dash/.dashcore
 
   dashcore-testnet:
-    image: dashpay/dashd:latest
+    <<: *dashd
     container_name: dashcore-testnet
-    command: ["dashd", "-noprinttoconsole", "-statsenabled=1", "-statshost=graphite", "-statsport=8125", "-statsprefix=dashcore.testnet", "-statsperiod=5", "-testnet"]
+    command: ["dashd", "-printtoconsole", "-nodebuglogfile", "-statshost=graphite", "-statsport=8125", "-statsprefix=dashcore.testnet", "-statsperiod=5", "-testnet"]
     volumes:
-      - ./dashcore_testnet_data:/dash:rw  # Use a separate volume for testnet
-    networks:
-      - proxy-net
+      - ./data/testnet:/home/dash/.dashcore
 
 networks:
   proxy-net:
-
-volumes:
-  grafana_data:
-  graphite_data:
-  graphite_conf:
-  graphite_logs:
-  certs:
-  vhostd:
-  html:
-  acme:
-  dashcore_data:  # Mainnet volume
-  dashcore_testnet_data:  # Testnet volume

@@ -28,6 +28,10 @@ systemctl daemon-reload && systemctl restart systemd-journald
 systemctl enable --now dash-grafana-update.timer
 ```
 
+## Migrating from the volume-based layout
+
+Earlier versions kept state in Docker volumes. Before the first `docker compose up -d` from this layout, stop the old stack and move each volume's `_data` into `./data`: `grafana_data` → `data/grafana`, `graphite_data` → `data/graphite/storage`, `graphite_conf` → `data/graphite/conf`, `graphite_logs` → `data/graphite/log`, `certs` → `data/certs`, `vhostd` → `data/vhost.d`, `html` → `data/html`, and each node's `/home/dash/.dashcore` → `data/mainnet` / `data/testnet`. `mv` within the same filesystem keeps ownership and is instant.
+
 ## Operations
 
 - Every service restarts on failure, and container logs are capped at 60 MB each. `dashd` logs to the console only, so there is no growing `debug.log`.

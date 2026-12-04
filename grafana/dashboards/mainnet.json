@@ -1290,7 +1290,7 @@
         {
           "refCount": 0,
           "refId": "A",
-          "target": "stats.gauges.transactions.mempool.totalTransactions"
+          "target": "stats.gauges.dashcore.mainnet.transactions.mempool.totalTransactions"
         }
       ],
       "title": "Panel Title",
@@ -1379,7 +1379,7 @@
         {
           "refCount": 0,
           "refId": "A",
-          "target": "stats.gauges.peers.totalConnections"
+          "target": "stats.gauges.dashcore.mainnet.peers.totalConnections"
         }
       ],
       "title": "Panel Title",
